@@ -28,7 +28,7 @@ Parameters:
 * The **first** parameter is the *source* folder.
 * The **second** parameter is the *target* folder.
 
-### 2. npm package.json scripts
+### 2. npm `package.json` Scripts
 Run `copy-folder` from the `"scripts"` section of your **package.json** file.
 
 Example **package.json** scripts:
@@ -39,7 +39,7 @@ Example **package.json** scripts:
    },
 ```
 
-### 3. Command-line npx
+### 3. Command-Line npx
 Example terminal commands:
 ```shell
 $ npm install --save-dev copy-folder-util
@@ -47,7 +47,7 @@ $ npx copy-folder src/web ext=.html docs/api-manual
 ```
 You can also install **copy-folder-util** globally (`--global`) and then run it anywhere directly from the terminal.
 
-### 4. CLI flags
+### 4. CLI Flags
 Command-line flags:
 | Flag         | Description                                           | Value      |
 | ------------ | ----------------------------------------------------- | ---------- |
