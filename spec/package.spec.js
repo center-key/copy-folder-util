@@ -55,6 +55,7 @@ describe('Library module', () => {
          ['extraneous', 'object'],
          ['reporter',   'function'],
          ['version',    'string'],
+         ['watch',      'function'],
          ];
       assertDeepStrictEqual(actual, expected);
       });

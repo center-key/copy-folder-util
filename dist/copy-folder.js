@@ -6,6 +6,14 @@ import fs from 'node:fs';
 import log from 'fancy-log';
 import path from 'node:path';
 import slash from 'slash';
+const matchesFile = (name, settings) => !copyFolder.extraneous.files.includes(name) &&
+    (!settings.basename || name.replace(/[.].*/, '') === settings.basename) &&
+    (!Array.isArray(settings.fileExtensions) || !settings.fileExtensions.length ||
+        settings.fileExtensions.includes(path.extname(name)));
+const isInside = (folder, candidate) => {
+    const relative = path.relative(folder, candidate);
+    return !!relative && relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative);
+};
 const copyFolder = {
     version: '1.2.7',
     extraneous: {
@@ -38,22 +46,14 @@ const copyFolder = {
                             !fs.statSync(target).isDirectory() ? 'Target is not a folder: ' + target :
                                 null;
         copyFolder.assertOk(!error, error);
-        const filterOff = {
-            base: !settings.basename,
-            ext: !Array.isArray(settings.fileExtensions) || !settings.fileExtensions.length,
-        };
         const files = [];
         const posixPath = (nativePath) => slash(nativePath.replace(/.*:/, ''));
         const filter = (origin, dest) => {
             const isFile = fs.statSync(origin).isFile();
             const name = path.basename(origin);
-            const ext = path.extname(origin);
             const ancestor = cliArgvUtil.calcAncestor(posixPath(origin), posixPath(dest));
             const keepFolder = !isFile && !copyFolder.extraneous.folders.includes(name);
-            const keepFile = isFile &&
-                (filterOff.base || name.replace(/[.].*/, '') === settings.basename) &&
-                (filterOff.ext || settings.fileExtensions.includes(ext)) &&
-                !copyFolder.extraneous.files.includes(name);
+            const keepFile = isFile && matchesFile(name, settings);
             if (keepFile)
                 files.push({
                     filename: name,
@@ -62,7 +62,22 @@ const copyFolder = {
                 });
             return keepFolder || keepFile;
         };
-        fs.cpSync(source, target, { filter: filter, recursive: true });
+        const output = path.resolve(target);
+        const copy = (origin, dest) => {
+            if (!isInside(origin, output)) {
+                fs.cpSync(origin, dest, { filter: filter, recursive: true });
+                return;
+            }
+            if (!filter(origin, dest))
+                return;
+            fs.mkdirSync(dest, { recursive: true });
+            for (const name of fs.readdirSync(origin)) {
+                const child = path.join(origin, name);
+                if (path.relative(child, output))
+                    copy(child, path.join(dest, name));
+            }
+        };
+        copy(source, target);
         return {
             source: source,
             target: target,
@@ -70,6 +85,58 @@ const copyFolder = {
             duration: Date.now() - startTime,
             files: files,
         };
+    },
+    watch(sourceFolder, targetFolder, options = {}) {
+        const { debounceMs = 100, onCopy, ...settings } = options;
+        const initial = copyFolder.cp(sourceFolder, targetFolder, settings);
+        const source = fs.realpathSync.native(initial.source);
+        const target = fs.realpathSync.native(initial.target);
+        let timer;
+        const recopy = () => {
+            let results;
+            try {
+                results = copyFolder.cp(sourceFolder, targetFolder, settings);
+            }
+            catch (error) {
+                console.error(error);
+                return;
+            }
+            onCopy?.(results);
+        };
+        const ignored = (filename) => {
+            const origin = path.resolve(source, filename);
+            const parts = path.relative(source, origin).split(path.sep);
+            if (origin === target || isInside(target, origin) ||
+                parts.some(name => copyFolder.extraneous.folders.includes(name)))
+                return true;
+            const stats = fs.statSync(origin, { throwIfNoEntry: false });
+            return !stats?.isDirectory() && !matchesFile(path.basename(origin), settings);
+        };
+        const watcher = fs.watch(source, { recursive: true }, (event, filename) => {
+            try {
+                if (filename && ignored(filename))
+                    return;
+            }
+            catch (error) {
+                console.error(error);
+                return;
+            }
+            clearTimeout(timer);
+            timer = setTimeout(recopy, debounceMs);
+        });
+        watcher.on('error', (error) => console.error(error));
+        const close = () => {
+            clearTimeout(timer);
+            watcher.close();
+        };
+        try {
+            onCopy?.(initial);
+        }
+        catch (error) {
+            close();
+            throw error;
+        }
+        return { initial: initial, close: close };
     },
     reporter(results, options) {
         const defaults = {
@@ -87,7 +154,7 @@ const copyFolder = {
         return results;
     },
     cli() {
-        const validFlags = ['basename', 'cd', 'ext', 'note', 'quiet', 'summary'];
+        const validFlags = ['basename', 'cd', 'ext', 'note', 'quiet', 'summary', 'watch'];
         const cli = cliArgvUtil.parse(validFlags);
         const source = cli.params[0];
         const target = cli.params[1];
@@ -102,9 +169,22 @@ const copyFolder = {
             cd: cli.flagMap.cd ?? null,
             fileExtensions: cli.flagMap.ext?.split(',') ?? [],
         };
-        const results = copyFolder.cp(source, target, options);
-        if (!cli.flagOn.quiet)
-            copyFolder.reporter(results, { summaryOnly: cli.flagOn.summary });
+        const report = (results) => {
+            if (!cli.flagOn.quiet)
+                copyFolder.reporter(results, { summaryOnly: cli.flagOn.summary });
+        };
+        if (cli.flagOn.watch) {
+            const handle = copyFolder.watch(source, target, { ...options, onCopy: report });
+            const stop = () => {
+                handle.close();
+                process.off('SIGINT', stop);
+                process.off('SIGTERM', stop);
+            };
+            process.once('SIGINT', stop);
+            process.once('SIGTERM', stop);
+        }
+        else
+            report(copyFolder.cp(source, target, options));
     },
 };
 export { copyFolder };

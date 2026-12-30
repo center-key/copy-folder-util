@@ -20,6 +20,14 @@ export type ResultsFile = Results["files"][number];
 export type ReporterSettings = {
     summaryOnly: boolean;
 };
+export type WatchSettings = Partial<Settings> & {
+    debounceMs?: number;
+    onCopy?: (results: Results) => void;
+};
+export type WatchHandle = {
+    initial: Results;
+    close: () => void;
+};
 declare const copyFolder: {
     version: string;
     extraneous: {
@@ -28,6 +36,7 @@ declare const copyFolder: {
     };
     assertOk(ok: unknown, message: string | null): void;
     cp(sourceFolder: string, targetFolder: string, options?: Partial<Settings>): Results;
+    watch(sourceFolder: string, targetFolder: string, options?: WatchSettings): WatchHandle;
     reporter(results: Results, options?: Partial<ReporterSettings>): Results;
     cli(): void;
 };
