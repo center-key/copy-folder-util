@@ -57,6 +57,7 @@ Command-line flags:
 | `--note`     | Place to add a comment only for humans.               | **string** |
 | `--quiet`    | Suppress informational messages.                      | N/A        |
 | `--summary`  | Only print out the single line summary message.       | N/A        |
+| `--watch`    | Repeat the copy when source files change.             | N/A        |
 
 ### 5. Examples
    - `copy-folder build --basename=index dist` <br>
@@ -73,6 +74,10 @@ Command-line flags:
 
    - `copy-folder src/web --ext=.js,.html docs`<br>
    Copies only the JavaScript and HTML files to the **docs** folder.
+
+   - `copy-folder src/web --ext=.js,.html docs --watch`<br>
+   Copies JavaScript and HTML files, then watches **src/web** and its subfolders for changes.
+   Press **Ctrl+C** to stop watching.
 
 > [!NOTE]
 > _Single quotes in commands are normalized so they work cross-platform and avoid the errors often encountered on Microsoft Windows._
